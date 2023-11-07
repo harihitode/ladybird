@@ -453,7 +453,7 @@ module ladybird_core
     inst_disas = ladybird_riscv_helper::riscv_disas(mmu_inst);
   end
   always_ff @(posedge clk) begin
-`ifdef LADYBIRD_DUMP_INSTRUCTION
+`ifdef LADYBIRD_SIMULATION_DEBUG_DUMP_INSTRUCTION
     if (d_fetch_q.valid && mmu_inst_valid) begin
       $display($time, " %08x, %08x, %s", i_fetch_q.pc, mmu_inst, inst_disas);
     end
