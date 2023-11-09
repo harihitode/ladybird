@@ -137,19 +137,6 @@ module ladybird_mmu
   assign axi.awprot = '0;
   assign axi.awvalid = (state_q == AW_CHANNEL) ? '1 : '0;
   // W channel
-  // Shift write data to the correct byte lane based on address alignment
-  always_comb begin
-    if (request_q.funct == ladybird_riscv_helper::FUNCT3_SB) begin
-      // Store Byte: replicate byte to all lanes, wstrb selects the correct one
-      axi.wdata = {4{request_q.data[7:0]}};
-    end else if (request_q.funct == ladybird_riscv_helper::FUNCT3_SH) begin
-      // Store Halfword: replicate halfword to both positions
-      axi.wdata = {2{request_q.data[15:0]}};
-    end else begin
-      // Store Word: use data as-is
-      axi.wdata = request_q.data;
-    end
-  end
   always_comb begin
     axi.wstrb = '0;
     if (request_q.we) begin
@@ -169,6 +156,19 @@ module ladybird_mmu
       end else if (request_q.funct == ladybird_riscv_helper::FUNCT3_SW) begin
         axi.wstrb = 4'b1111;
       end
+    end
+  end
+  always_comb begin
+    // Shift write data to the correct byte lane based on address alignment
+    if (request_q.funct == ladybird_riscv_helper::FUNCT3_SB) begin
+      // Store Byte: replicate byte to all lanes, wstrb selects the correct one
+      axi.wdata = {4{request_q.data[7:0]}};
+    end else if (request_q.funct == ladybird_riscv_helper::FUNCT3_SH) begin
+      // Store Halfword: replicate halfword to both positions
+      axi.wdata = {2{request_q.data[15:0]}};
+    end else begin
+      // Store Word: use data as-is
+      axi.wdata = request_q.data;
     end
   end
   assign axi.wlast = '1;
