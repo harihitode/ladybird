@@ -41,7 +41,7 @@ module ladybird_csr
 
   logic                   csr_valid;
   logic [11:0]            csr_addr;
-  logic                   mret, sret;
+  logic                   mret_req, sret_req;
 
   typedef struct packed {
     logic        SD;
@@ -142,10 +142,10 @@ module ladybird_csr
         o_pc = s_tvec;
         o_pc_valid = '1;
       end
-    end else if (mret) begin
+    end else if (mret_req) begin
       o_pc = m_epc;
       o_pc_valid = '1;
-    end else if (sret) begin
+    end else if (sret_req) begin
       o_pc = s_epc;
       o_pc_valid = '1;
     end else begin
@@ -339,14 +339,14 @@ module ladybird_csr
   always_comb begin
     automatic logic [6:0] funct7 = i_inst[31:25];
     automatic logic [4:0] rs2 = i_inst[24:20];
-    mret = '0;
-    sret = '0;
+    mret_req = '0;
+    sret_req = '0;
     if (i_req && i_inst[6:2] == OPCODE_SYSTEM) begin
       if (funct7 == 7'h18 && rs2 == 'd2) begin
-        mret = '1;
+        mret_req = '1;
       end
       if (funct7 == 7'h08 && rs2 == 'd2) begin
-        sret = '1;
+        sret_req = '1;
       end
     end
   end
