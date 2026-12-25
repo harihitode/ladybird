@@ -18,11 +18,11 @@ module ladybird_tb
   ladybird_elfreader elf = new(ELF_PATH);
 `endif
 
-  logic [63:0]       timeout;
+  logic [63:0]       sim_timeout;
 `ifdef LADYBIRD_SIMULATION_TIMEOUT
-  assign timeout = `LADYBIRD_SIMULATION_TIMEOUT;
+  assign sim_timeout = `LADYBIRD_SIMULATION_TIMEOUT;
 `else
-  assign timeout = TIMEOUT;
+  assign sim_timeout = TIMEOUT;
 `endif
 
   logic        clk = '0;
@@ -106,10 +106,10 @@ module ladybird_tb
     #10;
     resume_req = 'b1;
     @(posedge clk);
-    while (($time < timeout)) begin
+    while (($time < sim_timeout)) begin
       @(posedge clk);
     end
-    $display("timeout %08x", timeout);
+    $display("timeout %08x", sim_timeout);
     $finish;
   end
 
