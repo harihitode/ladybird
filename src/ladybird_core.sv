@@ -48,7 +48,8 @@ module ladybird_core
   // Status
   logic                   running;
   logic                   if_ready, df_ready, ex_ready, mx_ready, wb_ready;
-  logic [XLEN-1:0]        pc, npc;
+  // redirected_pc is fixed in the EX stage
+  logic [XLEN-1:0]        pc, npc, redirected_pc;
   logic                   not_fall_through; // from exec_q
   // verilator lint_off UNUSED
   logic [1:0]             mode;
@@ -232,7 +233,7 @@ module ladybird_core
     if (halt & resume_req) begin
       npc = resume_pc;
     end else if (not_fall_through) begin
-      npc = memory_d.npc;
+      npc = redirected_pc;
     end else if (ifu_i_ready) begin
       npc = pc + 'd4;
     end else begin
@@ -423,21 +424,26 @@ module ladybird_core
   end
 
   always_comb begin
+    if (exec_q.force_pc_valid) begin
+      // e.g. MRET, etc.
+      redirected_pc = exec_q.force_pc;
+    end else if (exec_q.inst[6:2] == OPCODE_JAL) begin
+      redirected_pc = exec_q.pc + exec_q.imm;
+    end else if (exec_q.inst[6:2] == OPCODE_BRANCH && exec_q.branch_flag) begin
+      redirected_pc = exec_q.pc + exec_q.imm;
+    end else if (exec_q.inst[6:2] == OPCODE_JALR) begin
+      redirected_pc = exec_q.rs1_data + exec_q.imm;
+    end else begin
+      redirected_pc = exec_q.pc + 'd4;
+    end
+  end
+
+  always_comb begin
     if (!wb_ready) begin
       memory_d = memory_q;
     end else begin
       memory_d.pc = exec_q.pc;
-      if (exec_q.force_pc_valid) begin
-        memory_d.npc = exec_q.force_pc;
-      end else if (exec_q.inst[6:2] == OPCODE_JAL) begin
-        memory_d.npc = exec_q.pc + exec_q.imm;
-      end else if (exec_q.inst[6:2] == OPCODE_BRANCH && exec_q.branch_flag) begin
-        memory_d.npc = exec_q.pc + exec_q.imm;
-      end else if (exec_q.inst[6:2] == OPCODE_JALR) begin
-        memory_d.npc = exec_q.rs1_data + exec_q.imm;
-      end else begin
-        memory_d.npc = exec_q.pc + 'd4;
-      end
+      memory_d.npc = redirected_pc;
       memory_d.trap_code = csr_trap_code;
       memory_d.inst = exec_q.inst;
       memory_d.rd_addr = exec_q.rd_addr;
