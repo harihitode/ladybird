@@ -137,6 +137,20 @@ module ladybird_simulation_memory
       end else begin
         current_beat <= '0;
       end
+`ifdef LADYBIRD_SIMULATION_HTIF
+      if (state_q == IDLE) begin
+        HTIF_request <= '0;
+      end else begin
+        if (axi.wvalid && axi.wready && request_q.addr == MEMORY_HTIF_TOHOST && axi.wstrb[3:0] == 4'hf) begin
+          HTIF_request <= '1;
+        end
+      end
+`endif
+    end
+  end
+
+  always @(posedge clk) begin
+    if (nrst) begin
       if (axi.wvalid & axi.wready) begin
         for (int i = 0; i < AXI_DATA_W / 8; i++) begin
           if (axi.wstrb[i]) begin
@@ -153,13 +167,6 @@ module ladybird_simulation_memory
         end
       end
 `ifdef LADYBIRD_SIMULATION_HTIF
-      if (state_q == IDLE) begin
-        HTIF_request <= '0;
-      end else begin
-        if (axi.wvalid && axi.wready && request_q.addr == MEMORY_HTIF_TOHOST && axi.wstrb[3:0] == 4'hf) begin
-          HTIF_request <= '1;
-        end
-      end
       // verilator lint_off BLKSEQ
       if (axi.bvalid & axi.bready) begin
         if (request_q.addr == MEMORY_HTIF_TOHOST) begin
