@@ -48,9 +48,9 @@ module ladybird_core
   // Status
   logic                   running;
   logic                   if_ready, df_ready, ex_ready, mx_ready, wb_ready;
-  // redirected_pc is fixed in the EX stage
-  logic [XLEN-1:0]        pc, npc, redirected_pc;
-  logic                   not_fall_through; // from exec_q
+  // redirect_pc is fixed in the EX stage
+  logic [XLEN-1:0]        pc, npc, redirect_pc;
+  logic                   redirect_valid;
   // verilator lint_off UNUSED
   logic [1:0]             mode;
   logic [63:0]            instret, cycle;
@@ -81,6 +81,7 @@ module ladybird_core
     logic [XLEN-1:0]   pc;
     logic              branch_flag;
     logic              force_pc_valid;
+    logic              redirected; // fetch already redirected by this instruction
     logic [XLEN-1:0]   force_pc;
     logic [XLEN-1:0]   exception_code;
     logic [XLEN-1:0]   inst;
@@ -153,7 +154,7 @@ module ladybird_core
   logic                ex_rs_ready [2];
 
   assign halt = ~running;
-  assign not_fall_through = exec_q.valid && ~exec_q.invalidate && (exec_q.branch_flag || exec_q.force_pc_valid);
+  assign redirect_valid = exec_q.valid && ~exec_q.invalidate && ~exec_q.redirected && (exec_q.branch_flag || exec_q.force_pc_valid);
 
   ladybird_ifu #(.AXI_ID(BUS_ID_I), .AXI_DATA_W(AXI_DATA_W))
   IFU
@@ -162,7 +163,7 @@ module ladybird_core
      .pc(npc),
      .pc_valid(ifu_i_valid),
      .pc_ready(ifu_i_ready),
-     .flush(not_fall_through),
+     .flush(redirect_valid),
      .inst(ifu_o_inst),
      .inst_valid(ifu_o_valid),
      .inst_ready(ifu_o_ready),
@@ -232,8 +233,8 @@ module ladybird_core
     ifu_o_ready = df_ready;
     if (halt & resume_req) begin
       npc = resume_pc;
-    end else if (not_fall_through) begin
-      npc = redirected_pc;
+    end else if (redirect_valid) begin
+      npc = redirect_pc;
     end else if (ifu_i_ready) begin
       npc = pc + 'd4;
     end else begin
@@ -256,7 +257,7 @@ module ladybird_core
   end
 
   always_comb begin
-    if (not_fall_through || ~d_fetch_q.valid || d_fetch_q.invalidate) begin
+    if (redirect_valid || ~d_fetch_q.valid || d_fetch_q.invalidate) begin
       ex_ready = mx_ready;
     end else begin
       ex_ready = mx_ready & ex_rs_ready[0] & ex_rs_ready[1];
@@ -277,7 +278,7 @@ module ladybird_core
 
   always_comb begin
     if (!df_ready) begin
-      if (not_fall_through) begin
+      if (redirect_valid) begin
         i_fetch_d = '0;
       end else begin
         i_fetch_d = i_fetch_q;
@@ -297,11 +298,11 @@ module ladybird_core
   always_comb begin
     if (!ex_ready) begin
       d_fetch_d = d_fetch_q;
-      d_fetch_d.invalidate = d_fetch_q.invalidate | not_fall_through;
+      d_fetch_d.invalidate = d_fetch_q.invalidate | redirect_valid;
     end else begin
       d_fetch_d.valid = i_fetch_q.valid & df_ready;
       d_fetch_d.pc = i_fetch_q.pc;
-      d_fetch_d.invalidate = not_fall_through;
+      d_fetch_d.invalidate = redirect_valid;
       d_fetch_d.inst = i_fetch_q.inst;
       d_fetch_d.exception_code = i_fetch_q.exception_code; // TODO: Illegal Instruction
       d_fetch_d.rd_addr = d_fetch_d.inst[11:7];
@@ -386,6 +387,7 @@ module ladybird_core
   always_comb begin
     if (!mx_ready) begin
       exec_d = exec_q;
+      exec_d.redirected = exec_q.redirected | redirect_valid;
     end else begin
       exec_d.pc = d_fetch_q.pc;
       exec_d.exception_code = d_fetch_q.exception_code; // TODO: Illegal Instruction
@@ -396,10 +398,11 @@ module ladybird_core
       exec_d.imm = d_fetch_q.imm;
       exec_d.rs1_data = ex_rs_data[0];
       exec_d.rs2_data = ex_rs_data[1];
-      exec_d.invalidate = d_fetch_q.invalidate | not_fall_through;
+      exec_d.invalidate = d_fetch_q.invalidate | redirect_valid;
       exec_d.valid = d_fetch_q.valid & ex_ready;
       exec_d.force_pc = csr_o_pc;
       exec_d.force_pc_valid = csr_o_pc_valid;
+      exec_d.redirected = '0;
       exec_d.branch_flag = '0;
       if (d_fetch_q.valid) begin // TODO exception
         if (d_fetch_q.inst[6:2] == OPCODE_BRANCH) begin
@@ -426,15 +429,15 @@ module ladybird_core
   always_comb begin
     if (exec_q.force_pc_valid) begin
       // e.g. MRET, etc.
-      redirected_pc = exec_q.force_pc;
+      redirect_pc = exec_q.force_pc;
     end else if (exec_q.inst[6:2] == OPCODE_JAL) begin
-      redirected_pc = exec_q.pc + exec_q.imm;
+      redirect_pc = exec_q.pc + exec_q.imm;
     end else if (exec_q.inst[6:2] == OPCODE_BRANCH && exec_q.branch_flag) begin
-      redirected_pc = exec_q.pc + exec_q.imm;
+      redirect_pc = exec_q.pc + exec_q.imm;
     end else if (exec_q.inst[6:2] == OPCODE_JALR) begin
-      redirected_pc = exec_q.rs1_data + exec_q.imm;
+      redirect_pc = exec_q.rs1_data + exec_q.imm;
     end else begin
-      redirected_pc = exec_q.pc + 'd4;
+      redirect_pc = exec_q.pc + 'd4;
     end
   end
 
@@ -443,7 +446,7 @@ module ladybird_core
       memory_d = memory_q;
     end else begin
       memory_d.pc = exec_q.pc;
-      memory_d.npc = redirected_pc;
+      memory_d.npc = redirect_pc;
       memory_d.trap_code = csr_trap_code;
       memory_d.inst = exec_q.inst;
       memory_d.rd_addr = exec_q.rd_addr;
@@ -547,7 +550,7 @@ module ladybird_core
   // CSR is requested exactly once per instruction in the cycle DF -> EX.
   // MUST NOT repeated if the instruction is stalled in DF nor invalidated.
   always_comb begin
-    automatic logic invalidated = d_fetch_q.invalidate | not_fall_through;
+    automatic logic invalidated = d_fetch_q.invalidate | redirect_valid;
     csr_req = d_fetch_q.valid & ~invalidated & ex_ready;
   end
 
