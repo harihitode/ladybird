@@ -8,7 +8,8 @@
 module ladybird_tb
 (
   input string ELF_PATH,
-  input logic [63:0] TIMEOUT
+  input logic [63:0] TIMEOUT,
+  input string LOG_FILE
 );
   import ladybird_riscv_helper::*;
   import ladybird_config::*;
@@ -86,6 +87,14 @@ module ladybird_tb
           .axi(axi.slave),
           .nrst(nrst)
           );
+
+`ifdef LADYBIRD_SIMULATION_LOG
+  // pipeline tracer: reads CORE internals directly
+  ladybird_tracer TRACER (
+                          .clk(clk),
+                          .LOG_FILE(LOG_FILE)
+                          );
+`endif
 
   initial begin
     $display("LADYBIRD SIMULATION");
