@@ -659,9 +659,6 @@ module ladybird_core
       cycle <= cycle + 'd1;
       if (commit_q.valid && ~commit_q.invalidate) begin
         instret <= instret + 'd1;
-`ifdef LADYBIRD_SIMULATION_DEBUG_DUMP
-        $display($time, " %0d %08x, %08x, %s: next %08x %08x %08x %08x", rtc, commit_q.pc, commit_q.inst, ladybird_riscv_helper::riscv_disas(commit_q.inst, commit_q.pc), commit_q.npc, commit_q.rs1_data, commit_q.rs2_data, commit_q.rd_data);
-`endif
       end
     end
   end
