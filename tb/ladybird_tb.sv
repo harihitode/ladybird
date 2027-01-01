@@ -75,7 +75,7 @@ module ladybird_tb
         );
 
   ladybird_simulation_memory #(
-`ifdef LADYBIRD_SIMULATION_HTF
+`ifdef LADYBIRD_SIMULATION_HTIF
                                .MEMORY_HTIF_TOHOST(MEMORY_HTIF_TOHOST),
                                .MEMORY_HTIF_FROMHOST(MEMORY_HTIF_FROMHOST),
 `endif
